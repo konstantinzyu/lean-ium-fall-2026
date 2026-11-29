@@ -259,20 +259,79 @@ section hw
   /- Define the type of propositional formulas:
     if φ and ψ are formulas, so are φ → ψ -/
   inductive Form : Type where
+  | atom : Var -> Form
+  | imp : Form -> Form -> Form
+
+  #check Form.casesOn
+  #check Form.rec
 
   /- Define a boolean evaluation of a formula -/
-  def eval (v : Var → Bool) (φ : Form) : Bool := sorry
+  def eval (v : Var → Bool) (φ : Form) : Bool :=
+    match φ with
+    | Form.atom x => v x
+    | Form.imp α β =>
+      match (eval v α) with
+      | false => true
+      | true => (eval v β)
 
 
   /- Define an interpretation of a formula as Prop -/
-  def interp (v : Var → Prop) (φ : Form) : Prop := sorry
+  def interp (v : Var → Prop) (φ : Form) : Prop :=
+    match φ with
+    | Form.atom x => v x
+    | Form.imp α β => (interp v α) → (interp v β)
+
+
+  theorem local_correct (v : Var → Bool) :
+    ∀ φ : Form, interp (λ x => (v x = true)) φ <-> (eval v φ = true) := by
+    apply Form.rec
+    intro x
+    apply Iff.intro
+    · intro hl
+      apply hl
+    · intro hr
+      apply hr
+    intro α β hα hβ
+    simp only [interp, hα, hβ]
+    apply Iff.intro
+    · match a : eval v α with
+      | false => simp [eval, a]
+      | true => simp [eval, a]
+    · match a : eval v α with
+      | false => simp [eval, a]
+      | true => simp [eval, a]
 
   /- If every interpretation of a formula is provable,
     than formula is tautological -/
   theorem correct (φ : Form) :
     (∀ (v : Var → Prop), interp v φ) →
     (∀ (v : Var → Bool), eval v φ = true) := by
-    sorry
+    intro h v
+    apply (local_correct v φ).mp
+    apply h
+
+
+  theorem local_complete
+    (decide : Prop → Bool)
+    (h : ∀ p : Prop, p ↔ decide p = true)
+    (v : Var -> Prop) :
+    ∀ ψ : Form, interp (λ x => decide (v x)) ψ <-> interp v ψ := by
+      apply Form.rec
+      intro x
+      apply Iff.intro
+      · apply (h (v x)).mpr
+      · apply (h (v x)).mp
+      intro α β hα hβ
+      simp only [interp, hα, hβ]
+
+  /--
+  theorem local_complete
+    (decide : Prop → Bool)
+    (h : ∀ p : Prop, p ↔ decide p = true)
+    (v : Var -> Prop) :
+    ∀ ψ : Form, interp (λ x => decide (v x)) ψ <-> interp v ψ := by
+      simp [← h]
+  -/
 
   /- Prove the other direction in classical logic -/
   theorem complete
@@ -281,5 +340,11 @@ section hw
     (h : ∀ p : Prop, p ↔ decide p = true) :
       (∀ (v : Var → Bool), eval v φ = true) →
       (∀ (v : Var → Prop), interp v φ) := by
-    sorry
+    intro he v
+    let w (x : Var) := decide (v x)
+    let et := he w
+    let int := (local_correct w φ).mpr et
+    apply (local_complete decide h v φ).mp int
+
+
 end hw
